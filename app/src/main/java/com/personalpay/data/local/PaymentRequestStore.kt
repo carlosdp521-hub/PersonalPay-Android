@@ -13,6 +13,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import com.personalpay.core.bank.BankPaymentRequest
 import com.personalpay.core.bank.BankPaymentStatus
+import com.personalpay.core.bank.validateForStorage
 
 /** Encrypted local prototype storage. Production must use an authenticated backend and audit log. */
 class PaymentRequestStore(context: Context) {
@@ -29,8 +30,9 @@ class PaymentRequestStore(context: Context) {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
             val array = JSONArray(String(cipher.doFinal(cipherText), Charsets.UTF_8))
-            (0 until array.length()).map { index -> fromJson(array.getJSONObject(index)) }
-                .sortedByDescending { it.createdAtEpochMillis }
+            (0 until array.length()).map { index ->
+                fromJson(array.getJSONObject(index)).also { it.validateForStorage() }
+            }.sortedByDescending { it.createdAtEpochMillis }
         } catch (error: Exception) {
             throw IllegalStateException("No se pudieron leer las solicitudes de pago. Los datos originales se conservaron y se bloquearon las escrituras para evitar sobrescribirlos.", error)
         }
@@ -38,10 +40,11 @@ class PaymentRequestStore(context: Context) {
 
     @Synchronized
     fun save(request: BankPaymentRequest) {
+        request.validateForStorage()
         val current = getAll().filterNot { it.id == request.id }.toMutableList()
         current.add(request)
         val array = JSONArray()
-        current.forEach { array.put(toJson(it)) }
+        current.forEach { it.validateForStorage(); array.put(toJson(it)) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val encrypted = cipher.iv + cipher.doFinal(array.toString().toByteArray(Charsets.UTF_8))
