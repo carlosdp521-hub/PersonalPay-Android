@@ -1,0 +1,119 @@
+openapi: 3.0.3
+info:
+  title: PersonalPay Backend - PSIP boundary
+  version: 0.7.0
+servers:
+  - url: https://YOUR-PERSONALPAY-BACKEND
+paths:
+  /v1/payment-intents:
+    post:
+      summary: Create a bank payment initiation intent
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePaymentIntent'
+      responses:
+        '201':
+          description: Intent created; payer authorization is still required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentIntent'
+        '401':
+          description: Unauthorized
+        '409':
+          description: Idempotency conflict
+  /v1/payment-intents/{clientRequestId}:
+    get:
+      summary: Get authoritative payment status
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: clientRequestId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current provider-backed state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentIntent'
+  /v1/payment-intents/{clientRequestId}/reconcile:
+    post:
+      summary: Reconcile by querying the PSIP provider
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: clientRequestId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reconciliation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentIntent'
+  /v1/webhooks/psip:
+    post:
+      summary: Provider webhook endpoint (server-to-server only)
+      description: Verify provider signature and timestamp, enforce idempotency, then persist event. Never trust a webhook without verification.
+      responses:
+        '202':
+          description: Event accepted
+        '401':
+          description: Invalid signature
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    CreatePaymentIntent:
+      type: object
+      required: [clientRequestId, amount, currency, beneficiary, description]
+      properties:
+        clientRequestId:
+          type: string
+        amount:
+          type: integer
+          minimum: 1
+        currency:
+          type: string
+          enum: [CLP]
+        description:
+          type: string
+        beneficiary:
+          type: object
+          required: [bankName, accountType, accountNumber, holderName, holderRut]
+          properties:
+            bankName: { type: string }
+            accountType: { type: string }
+            accountNumber: { type: string }
+            holderName: { type: string }
+            holderRut: { type: string }
+    PaymentIntent:
+      type: object
+      description: The clientRequestId must echo the exact identifier supplied in CreatePaymentIntent.
+      required: [clientRequestId, status]
+      properties:
+        clientRequestId:
+          type: string
+          minLength: 1
+        providerReference: { type: string }
+        authorizationUrl: { type: string, format: uri }
+        status:
+          type: string
+          enum: [CREATED, AWAITING_AUTHORIZATION, PROCESSING, CONFIRMED, SETTLED, REJECTED, EXPIRED, UNKNOWN]
+        bankTransactionReference: { type: string }
+        updatedAtEpochMillis: { type: integer, format: int64 }
+        message: { type: string }
