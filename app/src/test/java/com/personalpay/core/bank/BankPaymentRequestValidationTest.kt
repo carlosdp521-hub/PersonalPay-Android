@@ -1,7 +1,6 @@
 package com.personalpay.core.bank
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFailsWith
+import org.junit.Assert.fail
 import org.junit.Test
 
 class BankPaymentRequestValidationTest {
@@ -17,29 +16,38 @@ class BankPaymentRequestValidationTest {
         expiresAtEpochMillis = 2_000L
     )
 
+    private fun assertInvalid(block: () -> Unit) {
+        try {
+            block()
+            fail("Se esperaba IllegalArgumentException")
+        } catch (_: IllegalArgumentException) {
+            // Expected validation failure.
+        }
+    }
+
     @Test fun acceptsValidManualRequest() {
         validRequest().validateForStorage()
     }
 
     @Test fun rejectsZeroOrNegativeAmount() {
-        assertFailsWith<IllegalArgumentException> { validRequest().copy(amountClp = 0L).validateForStorage() }
-        assertFailsWith<IllegalArgumentException> { validRequest().copy(amountClp = -1L).validateForStorage() }
+        assertInvalid { validRequest().copy(amountClp = 0L).validateForStorage() }
+        assertInvalid { validRequest().copy(amountClp = -1L).validateForStorage() }
     }
 
     @Test fun rejectsBlankRequiredFields() {
-        assertFailsWith<IllegalArgumentException> { validRequest().copy(id = " ").validateForStorage() }
-        assertFailsWith<IllegalArgumentException> { validRequest().copy(beneficiaryName = " ").validateForStorage() }
-        assertFailsWith<IllegalArgumentException> { validRequest().copy(referenceCode = "").validateForStorage() }
+        assertInvalid { validRequest().copy(id = " ").validateForStorage() }
+        assertInvalid { validRequest().copy(beneficiaryName = " ").validateForStorage() }
+        assertInvalid { validRequest().copy(referenceCode = "").validateForStorage() }
     }
 
     @Test fun rejectsInvalidDatesAndCurrency() {
-        assertFailsWith<IllegalArgumentException> { validRequest().copy(createdAtEpochMillis = -1L).validateForStorage() }
-        assertFailsWith<IllegalArgumentException> { validRequest().copy(expiresAtEpochMillis = 1_000L).validateForStorage() }
-        assertFailsWith<IllegalArgumentException> { validRequest().copy(currency = "USD").validateForStorage() }
+        assertInvalid { validRequest().copy(createdAtEpochMillis = -1L).validateForStorage() }
+        assertInvalid { validRequest().copy(expiresAtEpochMillis = 1_000L).validateForStorage() }
+        assertInvalid { validRequest().copy(currency = "USD").validateForStorage() }
     }
 
     @Test fun bankConfirmedRequiresProviderAndTransactionReferences() {
-        assertFailsWith<IllegalArgumentException> {
+        assertInvalid {
             validRequest().copy(status = BankPaymentStatus.BANK_CONFIRMED).validateForStorage()
         }
         validRequest().copy(
